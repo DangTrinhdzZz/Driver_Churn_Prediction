@@ -1,13 +1,16 @@
 """Unit tests for churn streak tracking in src/target_engineering.py using toy datasets."""
 
 from datetime import date
+from pathlib import Path
 
 import pandas as pd
 import pytest
 
 from src.target_engineering import (
+    assign_target_labels,
     compute_inactivity_streaks,
     create_observation_snapshots,
+    validate_labels,
 )
 
 
@@ -165,3 +168,127 @@ def test_create_observation_snapshots_rejects_invalid_params() -> None:
         create_observation_snapshots(status_df, snapshot_step_days=-1)
     with pytest.raises(ValueError, match="eligible_statuses"):
         create_observation_snapshots(status_df, eligible_statuses=("unknown",))
+
+
+def test_assign_target_labels_positive_negative_and_censored(tmp_path: Path) -> None:
+    """Verify target=1, target=0, and right-censored exclusion (never labeled 0) on an 8-day toy set.
+
+    Toy parameters: obs_window=2, pred_window=3, pending=2, confirmed=3, step=2 (Jul 01..Jul 08).
+    Snapshot dates: Jul 02 (future=6>=3), Jul 04 (future=4>=3), Jul 06 (future=2<3 CENSORED),
+    Jul 08 (future=0<3 CENSORED).
+    - Taxi 101: drives Jul 01 & Jul 02, then quits Jul 03..08 -> streaks [0,0,1,2,3,4,5,6].
+      * Jul 02 (active): future (Jul 03..05) streaks [1,2,3] -> max=3 >= 3 -> target_churn = 1.
+      * Jul 04 (pending): future (Jul 05..07) streaks [3,4,5] -> max=5 >= 3 -> target_churn = 1.
+      * Jul 06 & Jul 08: already 'confirmed' at t -> excluded by create_observation_snapshots.
+    - Taxi 102: drives Jul 01, 03, 05, 07 -> streaks [0,1,0,1,0,1,0,1] (never >= 3).
+      * Jul 02: future streaks [0,1,0] -> max=1 < 3 -> target_churn = 0.
+      * Jul 04: future streaks [0,1,0] -> max=1 < 3 -> target_churn = 0.
+      * Jul 06 (future=2 < 3) & Jul 08 (future=0 < 3): is_censored = True, target_churn = <NA>.
+    """
+    rows = []
+    for day_num in range(1, 9):
+        d = date(2013, 7, day_num)
+        t101_trips = 2 if day_num <= 2 else 0
+        rows.append((101, d, date(2013, 7, 1), t101_trips, t101_trips > 0))
+        t102_trips = 1 if day_num % 2 == 1 else 0
+        rows.append((102, d, date(2013, 7, 1), t102_trips, t102_trips > 0))
+
+    daily_df = pd.DataFrame(
+        rows,
+        columns=["TAXI_ID", "activity_date", "first_active_date", "trip_count", "is_active"],
+    )
+    status_df = compute_inactivity_streaks(daily_df, pending_min_days=2, confirmed_days=3)
+    snaps_df = create_observation_snapshots(
+        status_df, obs_window_days=2, snapshot_step_days=2
+    )
+
+    # 1) Audit mode (drop_censored=False): censored rows must have target_churn = <NA>, NOT 0
+    full_labeled = assign_target_labels(
+        snaps_df,
+        status_df,
+        pred_window_days=3,
+        confirmed_days=3,
+        drop_censored=False,
+        output_parquet_path=None,
+    )
+    assert len(full_labeled) == 6  # 2 rows for Taxi 101 + 4 rows for Taxi 102
+    censored_rows = full_labeled.loc[full_labeled["is_censored"]]
+    assert len(censored_rows) == 2
+    assert censored_rows["target_churn"].isna().all()
+
+    # 2) Default training mode (drop_censored=True): censored excluded, Parquet contains only 0/1
+    out_parquet = tmp_path / "labeled_snapshots.parquet"
+    clean_labeled = assign_target_labels(
+        snaps_df,
+        status_df,
+        pred_window_days=3,
+        confirmed_days=3,
+        drop_censored=True,
+        output_parquet_path=out_parquet,
+    )
+    assert len(clean_labeled) == 4
+    assert (~clean_labeled["is_censored"]).all()
+    assert list(clean_labeled.loc[clean_labeled["TAXI_ID"] == 101, "target_churn"]) == [1, 1]
+    assert list(clean_labeled.loc[clean_labeled["TAXI_ID"] == 102, "target_churn"]) == [0, 0]
+
+    saved_df = pd.read_parquet(out_parquet)
+    assert len(saved_df) == 4
+    assert set(saved_df["target_churn"].unique()) == {0, 1}
+
+
+def test_validate_labels_summary_reproducibility_and_guards(tmp_path: Path) -> None:
+    """Verify monthly counts, seed reproducibility, markdown report, and censored=0 rejection."""
+    rows = []
+    for day_num in range(1, 9):
+        d = date(2013, 7, day_num)
+        t101_trips = 2 if day_num <= 2 else 0
+        rows.append((101, d, date(2013, 7, 1), t101_trips, t101_trips > 0))
+        t102_trips = 1 if day_num % 2 == 1 else 0
+        rows.append((102, d, date(2013, 7, 1), t102_trips, t102_trips > 0))
+
+    daily_df = pd.DataFrame(
+        rows,
+        columns=["TAXI_ID", "activity_date", "first_active_date", "trip_count", "is_active"],
+    )
+    status_df = compute_inactivity_streaks(daily_df, pending_min_days=2, confirmed_days=3)
+    snaps_df = create_observation_snapshots(status_df, obs_window_days=2, snapshot_step_days=2)
+    full_labeled = assign_target_labels(
+        snaps_df,
+        status_df,
+        pred_window_days=3,
+        confirmed_days=3,
+        drop_censored=False,
+        output_parquet_path=None,
+    )
+
+    report_md = tmp_path / "label_validation_report.md"
+    res1 = validate_labels(
+        full_labeled,
+        confirmed_days=3,
+        sample_size=2,
+        random_seed=42,
+        report_path=report_md,
+    )
+    res2 = validate_labels(
+        full_labeled,
+        confirmed_days=3,
+        sample_size=2,
+        random_seed=42,
+        report_path=None,
+    )
+
+    assert res1["total_snapshots"] == 6
+    assert res1["uncensored_count"] == 4
+    assert res1["positive_count"] == 2
+    assert res1["negative_count"] == 2
+    assert res1["censored_count"] == 2
+    assert res1["positive_rate"] == pytest.approx(0.5)
+    assert res1["sampled_cases"] == res2["sampled_cases"]  # 100% reproducible with same seed
+    assert report_md.exists()
+    assert "2013-07" in report_md.read_text(encoding="utf-8")
+
+    # Guardrail test: if someone mistakenly sets censored target_churn = 0, validate_labels MUST fail
+    corrupted = full_labeled.copy()
+    corrupted.loc[corrupted["is_censored"], "target_churn"] = 0
+    with pytest.raises(ValueError, match="Censored rows must have <NA>"):
+        validate_labels(corrupted, confirmed_days=3, report_path=None)
