@@ -1,5 +1,7 @@
 __pycache__/
 *.py[cod]
+.pytest_cache/
+.ruff_cache/
 .venv/
 venv/
 env/
@@ -7,21 +9,16 @@ env/
 
 data/raw/*
 !data/raw/.gitkeep
-data/processed/*
-!data/processed/.gitkeep
-data/features/*
-!data/features/.gitkeep
 Data/raw/*
 !Data/raw/.gitkeep
-Data/processed/*
-!Data/processed/.gitkeep
-Data/features/*
-!Data/features/.gitkeep
 
 models/*
 !models/.gitkeep
 results/*
 !results/.gitkeep
+!results/*.json
+!results/*.md
+!results/*.csv
 figures/*
 !figures/.gitkeep
 logs/*
