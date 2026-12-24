@@ -1,0 +1,1 @@
+"""Centralized project configuration placeholders."""

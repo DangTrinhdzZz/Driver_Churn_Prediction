@@ -1,0 +1,12 @@
+pandas
+numpy
+duckdb
+pyarrow
+scikit-learn
+lightgbm
+catboost
+shap
+matplotlib
+jupyter
+ipykernel
+optuna
