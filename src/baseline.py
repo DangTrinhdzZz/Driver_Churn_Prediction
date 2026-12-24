@@ -1,1 +1,1 @@
-"""Rule-based and logistic-regression baseline utility placeholders."""
+"""Rule-based recency baseline utility placeholders."""
