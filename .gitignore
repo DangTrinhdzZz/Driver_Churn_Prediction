@@ -11,6 +11,12 @@ data/processed/*
 !data/processed/.gitkeep
 data/features/*
 !data/features/.gitkeep
+Data/raw/*
+!Data/raw/.gitkeep
+Data/processed/*
+!Data/processed/.gitkeep
+Data/features/*
+!Data/features/.gitkeep
 
 models/*
 !models/.gitkeep
@@ -26,4 +32,7 @@ logs/*
 .env
 .env.*
 !.env.example
+
+AgentDoc/
+Docs/
 

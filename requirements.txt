@@ -10,3 +10,5 @@ matplotlib
 jupyter
 ipykernel
 optuna
+pytest
+ruff

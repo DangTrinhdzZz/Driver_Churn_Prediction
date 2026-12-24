@@ -16,7 +16,8 @@ A modular Python pipeline will prepare trajectory data, engineer behavioral feat
 
 ## Project structure
 
-- `src/`: reusable data, target, feature, split, modeling, evaluation, and explainability modules.
-- `notebooks/`: experiment orchestration notebooks.
-- `data/`: raw, processed, and feature datasets.
+- `src/`: reusable data, target, feature, split, baseline, training, evaluation, and explainability modules.
+- `notebooks/`: experiment orchestration notebooks (`01_data_preparation.ipynb` to `06_explainability.ipynb`).
+- `tests/`: `pytest` unit tests using small synthetic toy datasets.
+- `Data/`: raw, processed, and feature datasets.
 - `models/`, `results/`, `figures/`, `logs/`: generated project artifacts.
