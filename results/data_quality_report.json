@@ -1,0 +1,26 @@
+{
+  "source_file": "E:\\Small_build_vu\\ForcastingLearn\\Driver_Churn_Prediction\\Data\\raw\\train.csv",
+  "columns": [
+    "TRIP_ID",
+    "CALL_TYPE",
+    "ORIGIN_CALL",
+    "ORIGIN_STAND",
+    "TAXI_ID",
+    "TIMESTAMP",
+    "DAY_TYPE",
+    "MISSING_DATA",
+    "POLYLINE"
+  ],
+  "total_rows": 1710670,
+  "distinct_trip_ids": 1710589,
+  "duplicate_trip_id_rows": 81,
+  "distinct_taxi_ids": 448,
+  "null_taxi_id_rows": 0,
+  "null_timestamp_rows": 0,
+  "missing_data_true_rows": 10,
+  "min_timestamp_utc": "2013-07-01T00:00:53",
+  "max_timestamp_utc": "2014-06-30T23:59:56",
+  "expected_calendar_days": 365,
+  "distinct_active_days": 365,
+  "missing_calendar_days": 0
+}
